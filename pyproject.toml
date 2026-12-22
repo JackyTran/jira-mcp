@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jira-mcp"
+version = "0.1.0"
+description = "A local MCP server that lets AI clients work with Jira Cloud using an API token"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+dependencies = [
+    "mcp>=2.4,<3",
+    "httpx>=0.28,<1",
+    "pydantic>=2.12,<3",
+    "markdown-it-py>=3,<5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-asyncio>=1", "pytest-cov>=6", "ruff>=0.12", "mypy>=1.15"]
+
+[project.scripts]
+jira-mcp = "jira_mcp.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jira_mcp"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
