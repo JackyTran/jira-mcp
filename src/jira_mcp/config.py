@@ -5,6 +5,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from pathlib import Path
 from typing import TypeVar
 from urllib.parse import urlsplit
 
@@ -32,6 +33,7 @@ class Config:
     token_type: TokenType = TokenType.CLASSIC
     cloud_id: str | None = None
     mode: Mode = Mode.READ_WRITE
+    file_root: Path | None = None
     max_retry_wait: float = 30.0
     log_level: str = "INFO"
 
@@ -74,6 +76,7 @@ class Config:
             token_type=_choice(TokenType, "JIRA_TOKEN_TYPE", get("JIRA_TOKEN_TYPE") or "classic"),
             cloud_id=cloud_id,
             mode=_choice(Mode, "JIRA_MODE", get("JIRA_MODE") or "read-write"),
+            file_root=_file_root(get("JIRA_FILE_ROOT")),
             max_retry_wait=float(raw_wait),
             log_level=log_level,
         )
@@ -84,6 +87,18 @@ def _choice(enum: type[E], name: str, value: str) -> E:
         return enum(value.lower())
     except ValueError:
         raise ConfigError(f"{name} must be one of: {', '.join(enum)}") from None
+
+
+def _file_root(value: str) -> Path | None:
+    if not value:
+        return None
+    path = Path(value).expanduser()
+    if not path.is_absolute() or not path.is_dir():
+        raise ConfigError("JIRA_FILE_ROOT must be the absolute path of an existing folder")
+    resolved = path.resolve()
+    if resolved == Path(resolved.anchor):
+        raise ConfigError("JIRA_FILE_ROOT must not be the root of a drive")
+    return resolved
 
 
 def _site_url(value: str) -> str:

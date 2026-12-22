@@ -29,6 +29,9 @@ def test_missing_settings_are_named():
         ("JIRA_MAX_RETRY_WAIT", "-1"),
         ("JIRA_LOG_LEVEL", "loud"),
         ("JIRA_PROJECTS", "ABC"),
+        ("JIRA_FILE_ROOT", "relative/folder"),
+        ("JIRA_FILE_ROOT", "/does/not/exist"),
+        ("JIRA_FILE_ROOT", "/"),
         ("JIRA_API_TOKEN", TOKEN + " with space"),
     ],
 )

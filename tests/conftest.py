@@ -1,6 +1,7 @@
 import json
 import re
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx
@@ -102,11 +103,16 @@ def sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 
 
 @pytest.fixture
-def call(fake: FakeJira, sleeps: list[float]) -> Callable[..., Any]:
+def call(fake: FakeJira, sleeps: list[float], tmp_path: Path) -> Callable[..., Any]:
     """Call a tool through a real MCP client. Returns (is_error, data or message)."""
 
+    root = tmp_path / "files"
+    root.mkdir()
+
     async def run(tool: str, _mode: str = "read-write", **arguments: Any) -> tuple[bool, Any]:
-        server = build_server(make_config(JIRA_MODE=_mode), httpx.MockTransport(fake.handle))
+        server = build_server(
+            make_config(JIRA_MODE=_mode, JIRA_FILE_ROOT=str(root)), httpx.MockTransport(fake.handle)
+        )
         async with Client(server) as client:
             result = await client.call_tool(tool, arguments)
         text = result.content[0].text

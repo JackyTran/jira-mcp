@@ -35,6 +35,8 @@ def simplify(value: Any) -> Any:
             "relation": (value.get("type") or {}).get(side),
             "issue": simplify(value[f"{side}Issue"]),
         }
+    if "filename" in value and "mimeType" in value:
+        return {k: value.get(k) for k in ("id", "filename", "size", "mimeType", "created")}
     if "projectTypeKey" in value:
         return {"key": value.get("key"), "name": value.get("name")}
     if "value" in value and "id" in value:

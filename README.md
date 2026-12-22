@@ -2,7 +2,7 @@
 
 A local [Model Context Protocol](https://modelcontextprotocol.io) server that lets AI clients such as Claude Code and Claude Desktop work with **Jira Cloud** using your own Atlassian API token.
 
-> **Status: phase 1 of 3.** Issues, search, status changes, comments and lookups are available. Sprints, boards, worklogs and attachments come in phase 2, and the remaining Jira operations in phase 3.
+> **Status: phase 2 of 3.** Everyday work is covered: issues, comments, sprints, worklogs, attachments, versions and bulk changes. It has been tested against simulated Jira responses, not yet a live site, so try it on a test project first. The remaining Jira operations come in phase 3.
 
 This is an independent project. It is not affiliated with or endorsed by Atlassian.
 
@@ -68,12 +68,13 @@ Ask: *"Check my Jira connection."* You should see your name, site and safety mod
 | `JIRA_MODE` | No | `read-only`, `read-write` (default) or `full` |
 | `JIRA_TOKEN_TYPE` | No | `classic` (default), or `scoped` for a token created with scopes |
 | `JIRA_CLOUD_ID` | No | Used with scoped tokens. Looked up from the site if not set |
+| `JIRA_FILE_ROOT` | No | Absolute path of the only folder attachments may be uploaded from or saved to. Without it, those tools are off |
 | `JIRA_MAX_RETRY_WAIT` | No | Longest total wait for rate limits, in seconds (default 30) |
 | `JIRA_LOG_LEVEL` | No | `debug`, `info` (default), `warning` or `error` |
 
 ## Safety modes
 
-| Mode | Read | Create and change | Delete |
+| Mode | Read | Create and change | Delete and unlink |
 |---|:---:|:---:|:---:|
 | `read-only` | Yes | No | No |
 | `read-write` (default) | Yes | Yes | No |
@@ -92,20 +93,33 @@ The server can never do more than your Jira account can. Text in Jira may have b
 | Issues | `jira_get_issue`, `jira_create_issue`, `jira_update_issue`, `jira_assign_issue`, `jira_get_issue_history`, `jira_delete_issue`* |
 | Workflow | `jira_list_transitions`, `jira_transition_issue` |
 | Comments | `jira_list_comments`, `jira_add_comment`, `jira_update_comment`, `jira_delete_comment`* |
+| Links | `jira_link_issues`, `jira_add_web_link`, `jira_unlink_issues`* |
+| Worklogs | `jira_list_worklogs`, `jira_add_worklog`, `jira_update_worklog`, `jira_delete_worklog`* |
+| Attachments | `jira_upload_attachment`†, `jira_download_attachment`†, `jira_delete_attachment`* |
+| Watchers | `jira_update_watchers` |
+| Boards and sprints | `jira_list_boards`, `jira_list_sprints`, `jira_get_sprint_issues`, `jira_save_sprint`, `jira_move_issues` |
+| Versions and components | `jira_list_versions`, `jira_save_version`, `jira_save_component` |
+| Bulk changes | `jira_bulk_edit`, `jira_bulk_transition`, `jira_get_task_status` |
 | Lookups | `jira_list_projects`, `jira_get_project`, `jira_find_users`, `jira_find_fields`, `jira_get_create_fields` |
 
-\* Only in `full` mode.
+\* Only in `full` mode.<br>
+† Only when `JIRA_FILE_ROOT` is set.
 
 Example requests:
 
 - "Show open bugs in ABC assigned to me."
 - "Create a task in ABC to update the login page, and assign it to me."
 - "Move ABC-12 to In Progress and comment that I've started."
+- "Create Sprint 14 on the ABC board and move the top five backlog items into it."
+- "Log 2 hours on ABC-12 for yesterday at 2pm."
 
 ### Good to know
 
 - **Formatting:** descriptions and comments are written and shown as Markdown. Some Jira content, such as panels and embedded media, has no Markdown equivalent. The server refuses to overwrite such text unless told to.
 - **Names:** you can use names for people, fields and statuses. If a name matches more than one, the server lists the options and does not guess.
+- **Attachments:** files can only be read from or saved to `JIRA_FILE_ROOT`. Use a dedicated folder, not your home folder. Downloads never replace an existing file, and uploads are limited to 100 MB.
+- **Times:** dates and times without an offset use the time zone in your Jira profile.
+- **Bulk changes:** these need Jira's global *Bulk change* permission and run in the background, for up to 1,000 issues. A bulk status change starts only if every issue can make the move.
 - **Counts:** `jira_count_issues` returns Jira's approximate count.
 
 ## Troubleshooting
@@ -116,7 +130,8 @@ Example requests:
 | HTTP 403 | Your account lacks the permission, or a scoped token lacks the scope |
 | HTTP 404 | The item does not exist, or your account cannot see it |
 | "The outcome is unknown" | The connection failed during a change. Check Jira before trying again |
-| A delete tool is missing | Set `JIRA_MODE=full` and restart the client |
+| A delete or unlink tool is missing | Set `JIRA_MODE=full` and restart the client |
+| The upload and download tools are missing | Set `JIRA_FILE_ROOT` to an existing folder and restart the client |
 
 ## Development
 

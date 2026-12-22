@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "jira-mcp"
-version = "0.1.0"
+version = "0.2.0"
 description = "A local MCP server that lets AI clients work with Jira Cloud using an API token"
 readme = "README.md"
 license = "MIT"
@@ -15,6 +15,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "pydantic>=2.12,<3",
     "markdown-it-py>=3,<5",
+    "tzdata>=2025.1; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]

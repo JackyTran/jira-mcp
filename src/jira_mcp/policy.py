@@ -1,5 +1,6 @@
 """Safety policy: which kinds of operation each mode permits."""
 
+import re
 from enum import StrEnum
 
 from mcp.server.mcpserver.exceptions import ToolError
@@ -28,11 +29,16 @@ def allows(mode: Mode, access: Access) -> bool:
     return access in _ALLOWED[mode]
 
 
-def enforce(mode: Mode, access: Access, method: str) -> None:
+# Reviewed DELETE calls that remove no content and are easily reversed.
+_REVERSIBLE_DELETES = re.compile(r"/rest/api/3/issue/[^/]+/watchers")
+
+
+def enforce(mode: Mode, access: Access, method: str, path: str = "") -> None:
     """Raise unless ``mode`` permits the call. Runs before every Jira request."""
     if method != "GET" and access is Access.READ and method != "POST":
         raise ValueError(f"{method} cannot be classified as a read")
-    if method == "DELETE" and access is not Access.DESTRUCTIVE:
+    reversible = access is Access.WRITE and _REVERSIBLE_DELETES.fullmatch(path)
+    if method == "DELETE" and access is not Access.DESTRUCTIVE and not reversible:
         raise ValueError("DELETE must be classified as destructive")
     if not allows(mode, access):
         needed = Mode.FULL if access is Access.DESTRUCTIVE else Mode.READ_WRITE

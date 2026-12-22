@@ -27,7 +27,7 @@ async def test_serves_over_stdio():
 async def test_works_with_older_protocol_clients():
     params = StdioServerParameters(command=sys.executable, args=["-m", "jira_mcp"], env=ENV)
     async with Client(params, mode="legacy") as client:
-        assert len((await client.list_tools()).tools) == 12
+        assert len((await client.list_tools()).tools) == 18
         assert client.protocol_version < "2026"
 
 

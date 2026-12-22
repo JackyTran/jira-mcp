@@ -6,7 +6,7 @@ import random
 import time
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
-from typing import Any
+from typing import Any, BinaryIO
 
 import httpx
 from mcp.server.mcpserver.exceptions import ToolError
@@ -17,6 +17,7 @@ from .policy import Access, enforce
 log = logging.getLogger("jira_mcp")
 
 MAX_ATTEMPTS = 3
+_FILE_TIMEOUT = httpx.Timeout(120.0, connect=10.0)
 UNKNOWN_OUTCOME = (
     "The outcome is unknown: Jira may or may not have applied this change. "
     "Check the current state in Jira before trying again."
@@ -90,13 +91,17 @@ class JiraClient:
         *,
         params: dict[str, Any] | None = None,
         json: Any = None,
+        file: tuple[str, bytes] | None = None,
+        save_to: BinaryIO | None = None,
         idempotent: bool = False,
     ) -> Any:
         """Call Jira and return the decoded JSON, or None for an empty response.
 
-        ``idempotent`` must be true only when repeating the call is harmless.
+        ``file`` uploads one attachment. ``save_to`` streams the response body to a file
+        instead of decoding it. ``idempotent`` must be true only when repeating the call
+        is harmless.
         """
-        enforce(self.config.mode, access, method)
+        enforce(self.config.mode, access, method, path)
         url = await self._base_url() + path
         clean = {k: v for k, v in (params or {}).items() if v is not None}
         auth = httpx.BasicAuth(self.config.email.encode(), self.config.api_token.encode())
@@ -106,9 +111,7 @@ class JiraClient:
             last = attempt == MAX_ATTEMPTS
             started = time.monotonic()
             try:
-                response = await self._client().request(
-                    method, url, params=clean, json=json, auth=auth
-                )
+                response = await self._send(method, url, clean, json, file, save_to, auth)
             except httpx.TransportError as exc:
                 # A failed connection means the request was never sent.
                 unsent = isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout)
@@ -157,7 +160,7 @@ class JiraClient:
                 raise JiraError(f"Jira rejected the login. {_HINTS[401]}", 401)
             if not response.is_success:
                 raise JiraError(self._redact(_describe(response)), response.status_code)
-            if not response.content:
+            if save_to is not None or not response.content:
                 return None
             try:
                 return response.json()
@@ -167,6 +170,43 @@ class JiraClient:
                     message += " " + UNKNOWN_OUTCOME
                 raise JiraError(message) from None
         raise AssertionError("unreachable")
+
+    async def _send(
+        self,
+        method: str,
+        url: str,
+        params: dict[str, Any],
+        json: Any,
+        file: tuple[str, bytes] | None,
+        save_to: BinaryIO | None,
+        auth: httpx.BasicAuth,
+    ) -> httpx.Response:
+        http = self._client()
+        if file is not None:
+            # Jira blocks uploads that lack this header.
+            return await http.request(
+                method,
+                url,
+                params=params,
+                files={"file": file},
+                headers={"X-Atlassian-Token": "no-check"},
+                timeout=_FILE_TIMEOUT,
+                auth=auth,
+            )
+        if save_to is None:
+            return await http.request(method, url, params=params, json=json, auth=auth)
+        async with http.stream(
+            method, url, params=params, headers={"Accept": "*/*"}, timeout=_FILE_TIMEOUT, auth=auth
+        ) as response:
+            if response.status_code != 200:
+                await response.aread()
+                return response
+            # Discard anything a failed earlier attempt wrote.
+            save_to.seek(0)
+            save_to.truncate()
+            async for chunk in response.aiter_bytes():
+                save_to.write(chunk)
+            return response
 
     async def _sleep(self, seconds: float) -> None:
         await asyncio.sleep(seconds)

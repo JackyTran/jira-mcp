@@ -1,7 +1,9 @@
 """Turn names people use into the identifiers Jira needs."""
 
 import re
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .adf import from_markdown
 from .client import JiraClient, JiraError
@@ -117,6 +119,31 @@ class Resolver:
             if u.get("active", True) and u.get("accountType", "atlassian") == "atlassian"
         ]
 
+    # --- Times ---
+
+    async def moment(self, text: str) -> datetime:
+        """Parse a time, using the user's Jira time zone when it has no offset."""
+        try:
+            moment = datetime.fromisoformat(text.strip())
+        except ValueError:
+            return parse_moment(text, None)
+        if moment.tzinfo is not None:
+            return moment
+        me = await self._client.get(f"{API}/myself")
+        return parse_moment(text, me.get("timeZone"))
+
+    # --- Projects ---
+
+    async def project_id(self, project: str) -> int:
+        if project.isdecimal():
+            return int(project)
+        return int((await self._client.get(f"{API}/project/{project}"))["id"])
+
+    async def project_key(self, project: str) -> str:
+        if not project.isdecimal():
+            return project
+        return str((await self._client.get(f"{API}/project/{project}"))["key"])
+
     # --- Transitions ---
 
     async def transition(self, issue: str, wanted: str) -> dict[str, Any]:
@@ -149,3 +176,29 @@ def is_rich_text(field: dict[str, Any]) -> bool:
 def _match(fields: list[dict[str, Any]], name: str) -> list[dict[str, Any]]:
     by_id = [f for f in fields if f["id"] == name]
     return by_id or [f for f in fields if f["name"].casefold() == name.strip().casefold()]
+
+
+def parse_moment(text: str, zone_name: str | None) -> datetime:
+    """Parse a date or date-time. Without an offset, it is read in the given time zone."""
+    try:
+        moment = datetime.fromisoformat(text.strip())
+    except ValueError:
+        raise JiraError(
+            f"{text!r} is not a valid date or time. Use 2026-01-31 or 2026-01-31T09:00+01:00."
+        ) from None
+    if moment.tzinfo is None:
+        try:
+            moment = moment.replace(tzinfo=ZoneInfo(zone_name or ""))
+        except (ZoneInfoNotFoundError, ValueError, OSError):
+            raise JiraError(
+                f"The time zone for {text!r} is unknown. Add an offset, such as T09:00+01:00."
+            ) from None
+    return moment
+
+
+def format_moment(moment: datetime, *, colon: bool) -> str:
+    """Format for Jira: sprints use an offset like +01:00, worklogs one like +0100."""
+    offset = moment.strftime("%z")[:5]
+    if colon:
+        offset = f"{offset[:3]}:{offset[3:]}"
+    return moment.strftime("%Y-%m-%dT%H:%M:%S.") + f"{moment.microsecond // 1000:03d}{offset}"
