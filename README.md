@@ -143,6 +143,66 @@ Example requests:
 ```
 
 The tests use simulated Jira responses and need no Jira account.
+## Test on free Jira
+
+1. Create a Jira site
+
+1. Go to atlassian.com/software/jira/free and sign up. Choose Jira, not Jira Service Management.
+2. Pick a site name. Your address will look like https://your-name.atlassian.net.
+3. Create a project with the Scrum template, so you can test sprints. Use the key TEST.
+4. Add 3 or 4 sample issues.
+
+2. Create an API token
+
+Open your API tokens page and choose Create API token (the one without scopes). Copy it, but don't paste it into this chat.
+
+3. Connect the server
+
+In your own terminal:
+
+mkdir -p ~/jira-test/files && cd ~/jira-test
+
+Create ~/jira-test/.mcp.json with your site and email:
+
+{
+  "mcpServers": {
+    "jira": {
+      "command": "<Path to jira-mcp>/.venv/bin/jira-mcp",
+      "env": {
+        "JIRA_SITE_URL": "https://your-name.atlassian.net",
+        "JIRA_EMAIL": "you@example.com",
+        "JIRA_API_TOKEN": "${JIRA_API_TOKEN}",
+        "JIRA_MODE": "read-only",
+        "JIRA_FILE_ROOT": "/Users/admin/jira-test/files"
+      }
+    }
+  }
+}
+
+you need create Jira Token then run
+
+```
+read -s Jira Token && export JIRA_API_TOKEN
+claude
+```
+with JIRA_MODE = read-only can run some promt as below
+
+```promt
+Check my Jira Connection
+List the issues in TEST 
+Move ticket TEST-1 to Inprogress (not allow)
+```
+** JIRA_MODE = read-write
+
+```promt
+Create a task in TEST with title: Test mcp and Description: this call from mcp then assign it to me
+set ticket TEST-1 is blocked by TEST-2
+Log 3 hours on TEST-1
+Create release version 1 into TEST
+add a file to folder ~/jira-test/files then ask to attach it to TEST-1
+```
+
+with JIRA_MODE = full can test with delete a ticket
 
 ## License
 
